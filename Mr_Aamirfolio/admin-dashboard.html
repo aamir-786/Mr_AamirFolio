@@ -36,18 +36,52 @@
     <div class="sidebar">
       <ul class="nav-menu">
         <li><a href="#projects" class="nav-link active" data-section="projects">
-          <i class="ion-briefcase"></i> Projects
+          <span class="nav-link-label"><i class="ion-briefcase"></i> Projects</span>
+          <span class="nav-count-badge" id="projectsCountBadge">0</span>
         </a></li>
         <li><a href="#reviews" class="nav-link" data-section="reviews">
-          <i class="ion-star"></i> Reviews
+          <span class="nav-link-label"><i class="ion-star"></i> Reviews</span>
+          <span class="nav-count-badge" id="reviewsCountBadge">0</span>
         </a></li>
         <li><a href="#settings" class="nav-link" data-section="settings">
-          <i class="ion-gear-a"></i> Settings
+          <span class="nav-link-label"><i class="ion-gear-a"></i> Settings</span>
         </a></li>
       </ul>
     </div>
 
     <div class="admin-content">
+      <!-- Overview Stats Bar -->
+      <div class="stats-overview">
+        <div class="stat-card">
+          <div>
+            <div class="stat-label">Total Projects</div>
+            <div class="stat-value" id="statTotalProjects">0</div>
+          </div>
+          <div class="stat-icon"><i class="ion-briefcase"></i></div>
+        </div>
+        <div class="stat-card">
+          <div>
+            <div class="stat-label">Client Reviews</div>
+            <div class="stat-value" id="statTotalReviews">0</div>
+          </div>
+          <div class="stat-icon"><i class="ion-star"></i></div>
+        </div>
+        <div class="stat-card">
+          <div>
+            <div class="stat-label">Quick Actions</div>
+            <div class="mt-2 d-flex flex-wrap" style="gap: 8px;">
+              <button type="button" class="btn btn-sm btn-primary" onclick="ProjectManager.showAddForm()">
+                <i class="ion-plus"></i> Project
+              </button>
+              <button type="button" class="btn btn-sm btn-outline-primary" onclick="AdminSystem.showSection('reviews'); ReviewManager.showAddForm();">
+                <i class="ion-plus"></i> Review
+              </button>
+            </div>
+          </div>
+          <div class="stat-icon"><i class="ion-flash"></i></div>
+        </div>
+      </div>
+
       <!-- Projects Section -->
       <div id="projects-section" class="content-section active">
         <div class="section-header">
@@ -62,10 +96,16 @@
       <!-- Reviews Section -->
       <div id="reviews-section" class="content-section">
         <div class="section-header">
-          <h2><i class="ion-star"></i> Manage Reviews</h2>
-          <button class="btn btn-primary" onclick="ReviewManager.showAddForm()">
-            <i class="ion-plus"></i> Add New Review
-          </button>
+          <h2><i class="ion-star"></i> Manage Client Reviews</h2>
+          <div class="section-actions">
+            <div class="search-box-wrap">
+              <i class="ion-search"></i>
+              <input type="text" id="reviewSearchInput" class="form-control" placeholder="Search by client or review...">
+            </div>
+            <button class="btn btn-primary" onclick="ReviewManager.showAddForm()">
+              <i class="ion-plus"></i> Add New Review
+            </button>
+          </div>
         </div>
         <div id="reviews-list" class="items-list"></div>
       </div>
@@ -170,36 +210,92 @@
 
   <!-- Review Modal -->
   <div id="reviewModal" class="modal fade" tabindex="-1">
-    <div class="modal-dialog modal-lg">
+    <div class="modal-dialog modal-xl">
       <div class="modal-content">
-        <div class="modal-header">
-          <h5 class="modal-title">Review Details</h5>
-          <button type="button" class="close" data-dismiss="modal">&times;</button>
+        <div class="modal-header" style="background: #680e20; color: #fff;">
+          <h5 class="modal-title" id="reviewModalTitle"><i class="ion-star mr-2"></i>Add New Review</h5>
+          <button type="button" class="close text-white" data-dismiss="modal">&times;</button>
         </div>
         <div class="modal-body">
-          <form id="reviewForm">
-            <input type="hidden" id="reviewId">
-            <div class="form-group">
-              <label>Author Name *</label>
-              <input type="text" class="form-control" id="reviewAuthor" required>
+          <div class="row">
+            <div class="col-lg-7">
+              <form id="reviewForm">
+                <input type="hidden" id="reviewId">
+                <div class="form-row">
+                  <div class="form-group col-md-6">
+                    <label for="reviewAuthor">Client / Author Name *</label>
+                    <input type="text" class="form-control" id="reviewAuthor" placeholder="e.g., Felixy2009" required>
+                  </div>
+                  <div class="form-group col-md-6">
+                    <label for="reviewRole">Platform / Role / Company</label>
+                    <input type="text" class="form-control" id="reviewRole" placeholder="e.g., Fiverr or CEO at Startup">
+                    <small class="form-text text-muted">Optional — shown alongside client name</small>
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label>Client Avatar / Photo</label>
+                  <div class="mb-2">
+                    <div class="custom-file">
+                      <input type="file" class="custom-file-input" id="reviewImageFile" accept="image/*">
+                      <label class="custom-file-label" for="reviewImageFile">Upload client photo (optional)...</label>
+                    </div>
+                  </div>
+                  <div class="mb-2">
+                    <small class="form-text text-muted mb-1">Or pick a quick preset avatar:</small>
+                    <div class="avatar-presets">
+                      <button type="button" class="avatar-preset-btn selected" data-avatar="img/testimonial-2.jpg" title="Client Avatar 1">
+                        <img src="img/testimonial-2.jpg" alt="Preset 1">
+                      </button>
+                      <button type="button" class="avatar-preset-btn" data-avatar="img/testimonial-4.jpg" title="Client Avatar 2">
+                        <img src="img/testimonial-4.jpg" alt="Preset 2">
+                      </button>
+                      <button type="button" class="avatar-preset-btn" data-avatar="img/img_1.png" title="Portfolio Badge Avatar">
+                        <img src="img/img_1.png" alt="Preset 3">
+                      </button>
+                    </div>
+                  </div>
+                  <input type="text" class="form-control" id="reviewImage" value="img/testimonial-2.jpg" placeholder="img/testimonial-2.jpg or https://..." required>
+                  <small class="form-text text-muted">Defaults to <code>img/testimonial-2.jpg</code> if you don't upload a photo.</small>
+                </div>
+
+                <div class="form-group mb-0">
+                  <div class="d-flex justify-content-between align-items-center mb-1">
+                    <label for="reviewText" class="mb-0">Review Text *</label>
+                    <small class="text-muted" id="reviewCharCount">0 characters</small>
+                  </div>
+                  <textarea class="form-control" id="reviewText" rows="5" placeholder="Write the client's testimonial feedback here..." required></textarea>
+                </div>
+              </form>
             </div>
-            <div class="form-group">
-              <label>Author Image URL *</label>
-              <input type="text" class="form-control" id="reviewImage" placeholder="e.g., img/testimonial-2.jpg" required>
+            <div class="col-lg-5 mt-4 mt-lg-0">
+              <div class="review-live-preview-box">
+                <div class="mb-2" style="font-size: 0.78rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.85;">
+                  <i class="ion-eye mr-1"></i> Live Portfolio Preview
+                </div>
+                <div class="review-live-preview-card">
+                  <img id="reviewPreviewImg" src="img/testimonial-2.jpg" alt="Reviewer Avatar" onerror="this.src='img/testimonial-2.jpg'">
+                  <div class="preview-author" id="reviewPreviewAuthor">Client Name</div>
+                  <div class="preview-role" id="reviewPreviewRole">Fiverr</div>
+                  <div class="preview-stars">★★★★★</div>
+                  <p class="preview-text" id="reviewPreviewText">"Your client's testimonial preview will appear here as you type."</p>
+                </div>
+              </div>
             </div>
-            <div class="form-group">
-              <label>Review Text *</label>
-              <textarea class="form-control" id="reviewText" rows="5" required></textarea>
-            </div>
-          </form>
+          </div>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancel</button>
-          <button type="button" class="btn btn-primary" onclick="ReviewManager.saveReview()">Save Review</button>
+          <button type="button" class="btn btn-primary" id="saveReviewBtn" onclick="ReviewManager.saveReview()">
+            <i class="ion-checkmark mr-1"></i> Save Review
+          </button>
         </div>
       </div>
     </div>
   </div>
+
+  <!-- Toast Notification -->
+  <div id="adminToast" class="admin-toast" role="status" aria-live="polite"></div>
 
   <!-- JavaScript Libraries -->
   <script src="lib/jquery/jquery.min.js"></script>
@@ -276,10 +372,15 @@
       await CategoryManager.loadCategories();
       CategoryManager.populateDropdown();
       
-      // Setup image file upload handler
+      // Setup image file upload handler for projects
       const fileInput = document.getElementById('projectImageFile');
       if (fileInput) {
         fileInput.addEventListener('change', ImageUploadManager.handleFileSelect);
+      }
+
+      // Setup review modal & search listeners
+      if (typeof ReviewManager !== 'undefined' && ReviewManager.initEvents) {
+        ReviewManager.initEvents();
       }
       
       // Navigation

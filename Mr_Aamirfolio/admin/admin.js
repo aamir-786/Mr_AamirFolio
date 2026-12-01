@@ -72,7 +72,51 @@ const AdminSystem = {
 
     // Show selected section
     document.getElementById(section + '-section').classList.add('active');
-    document.querySelector(`[data-section="${section}"]`).classList.add('active');
+    const activeLink = document.querySelector(`.nav-link[data-section="${section}"]`);
+    if (activeLink) activeLink.classList.add('active');
+  },
+
+  // Update dashboard overview & sidebar count badges
+  updateCounts: function(projectsCount, reviewsCount) {
+    if (projectsCount !== null && projectsCount !== undefined) {
+      const pBadge = document.getElementById('projectsCountBadge');
+      const pStat = document.getElementById('statTotalProjects');
+      if (pBadge) pBadge.textContent = projectsCount;
+      if (pStat) pStat.textContent = projectsCount;
+    }
+    if (reviewsCount !== null && reviewsCount !== undefined) {
+      const rBadge = document.getElementById('reviewsCountBadge');
+      const rStat = document.getElementById('statTotalReviews');
+      if (rBadge) rBadge.textContent = reviewsCount;
+      if (rStat) rStat.textContent = reviewsCount;
+    }
+  },
+
+  // Show non-blocking toast notification
+  showToast: function(message, type = 'success') {
+    const toast = document.getElementById('adminToast');
+    if (!toast) {
+      alert(message);
+      return;
+    }
+    const icon = type === 'error' ? 'ion-alert-circled' : 'ion-checkmark-circled';
+    toast.className = `admin-toast toast-${type} show`;
+    toast.innerHTML = `<i class="${icon}" style="font-size: 1.25rem;"></i><span>${this.escapeHtml(message)}</span>`;
+    clearTimeout(this._toastTimer);
+    this._toastTimer = setTimeout(() => {
+      toast.classList.remove('show');
+    }, 3500);
+  },
+
+  // Escape HTML special characters
+  escapeHtml: function(str) {
+    if (str === null || str === undefined) return '';
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 };
 
@@ -301,8 +345,8 @@ const ImageUploadManager = {
     };
     reader.readAsDataURL(file);
 
-    // Update file input label
-    const label = document.querySelector('.custom-file-label');
+    // Update file input label scoped to project modal
+    const label = document.querySelector('#projectModal .custom-file-label');
     if (label) {
       label.textContent = file.name;
     }
@@ -320,6 +364,7 @@ const ProjectManager = {
 
     try {
       this.projects = await SupabaseService.getProjects();
+      AdminSystem.updateCounts(this.projects.length, null);
       
       if (this.projects.length === 0) {
         container.innerHTML = `
@@ -391,7 +436,7 @@ const ProjectManager = {
     // Clear file input
     const fileInput = document.getElementById('projectImageFile');
     if (fileInput) fileInput.value = '';
-    const label = document.querySelector('.custom-file-label');
+    const label = document.querySelector('#projectModal .custom-file-label');
     if (label) label.textContent = 'Choose image file...';
     
     // Clear image URL data
@@ -494,7 +539,7 @@ const ProjectManager = {
     // Clear file input
     const fileInput = document.getElementById('projectImageFile');
     if (fileInput) fileInput.value = '';
-    const label = document.querySelector('.custom-file-label');
+    const label = document.querySelector('#projectModal .custom-file-label');
     if (label) label.textContent = 'Choose image file...';
     
     // Clear file data
@@ -672,6 +717,154 @@ const ProjectManager = {
 // Review Manager - Updated to use Supabase
 const ReviewManager = {
   reviews: [], // Cache reviews
+  searchQuery: '',
+  eventsBound: false,
+  defaultAvatar: 'img/testimonial-2.jpg',
+
+  // Bind review modal, live preview, avatar upload & search listeners once
+  initEvents: function() {
+    if (this.eventsBound) return;
+    this.eventsBound = true;
+
+    const authorInput = document.getElementById('reviewAuthor');
+    const roleInput = document.getElementById('reviewRole');
+    const imageInput = document.getElementById('reviewImage');
+    const textInput = document.getElementById('reviewText');
+    const fileInput = document.getElementById('reviewImageFile');
+    const searchInput = document.getElementById('reviewSearchInput');
+
+    [authorInput, roleInput, imageInput, textInput].forEach(el => {
+      if (el) {
+        el.addEventListener('input', () => {
+          if (el === imageInput) {
+            this.syncPresetSelection(imageInput.value.trim());
+          }
+          this.updatePreview();
+        });
+      }
+    });
+
+    if (fileInput) {
+      fileInput.addEventListener('change', (e) => this.handleAvatarFileSelect(e));
+    }
+
+    document.querySelectorAll('.avatar-preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const avatarPath = btn.getAttribute('data-avatar');
+        if (imageInput) imageInput.value = avatarPath;
+        if (fileInput) fileInput.value = '';
+        const label = document.querySelector('#reviewModal .custom-file-label');
+        if (label) label.textContent = 'Upload client photo (optional)...';
+        this.syncPresetSelection(avatarPath);
+        this.updatePreview();
+      });
+    });
+
+    if (searchInput) {
+      searchInput.addEventListener('input', () => {
+        this.searchQuery = searchInput.value.trim().toLowerCase();
+        this.renderReviews();
+      });
+    }
+  },
+
+  // Split "Name, Role" into { name, role }
+  parseAuthor: function(authorStr) {
+    const raw = (authorStr || '').trim();
+    const commaIdx = raw.indexOf(',');
+    if (commaIdx === -1) {
+      return { name: raw, role: '' };
+    }
+    return {
+      name: raw.slice(0, commaIdx).trim(),
+      role: raw.slice(commaIdx + 1).trim()
+    };
+  },
+
+  // Combine name and optional role into single author string for Supabase schema
+  formatAuthor: function(name, role) {
+    const cleanName = (name || '').trim();
+    const cleanRole = (role || '').trim();
+    return cleanRole ? `${cleanName}, ${cleanRole}` : cleanName;
+  },
+
+  // Handle local avatar file selection and preview
+  handleAvatarFileSelect: function(event) {
+    const file = event.target.files[0];
+    const label = document.querySelector('#reviewModal .custom-file-label');
+
+    if (!file) {
+      if (label) label.textContent = 'Upload client photo (optional)...';
+      this.updatePreview();
+      return;
+    }
+
+    if (!file.type.startsWith('image/')) {
+      AdminSystem.showToast('Please select a valid image file (JPG, PNG, WebP, etc.).', 'error');
+      event.target.value = '';
+      if (label) label.textContent = 'Upload client photo (optional)...';
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      AdminSystem.showToast('Avatar image size must be less than 5MB.', 'error');
+      event.target.value = '';
+      if (label) label.textContent = 'Upload client photo (optional)...';
+      return;
+    }
+
+    if (label) label.textContent = file.name;
+    this.syncPresetSelection('');
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const previewImg = document.getElementById('reviewPreviewImg');
+      if (previewImg) previewImg.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  },
+
+  // Highlight preset button matching current path
+  syncPresetSelection: function(selectedPath) {
+    document.querySelectorAll('.avatar-preset-btn').forEach(btn => {
+      const path = btn.getAttribute('data-avatar');
+      if (selectedPath && path === selectedPath) {
+        btn.classList.add('selected');
+      } else {
+        btn.classList.remove('selected');
+      }
+    });
+  },
+
+  // Update live preview card in Review Modal
+  updatePreview: function() {
+    const author = (document.getElementById('reviewAuthor')?.value || '').trim();
+    const role = (document.getElementById('reviewRole')?.value || '').trim();
+    const imageUrl = (document.getElementById('reviewImage')?.value || '').trim() || this.defaultAvatar;
+    const text = (document.getElementById('reviewText')?.value || '').trim();
+    const fileInput = document.getElementById('reviewImageFile');
+
+    const previewAuthor = document.getElementById('reviewPreviewAuthor');
+    const previewRole = document.getElementById('reviewPreviewRole');
+    const previewText = document.getElementById('reviewPreviewText');
+    const previewImg = document.getElementById('reviewPreviewImg');
+    const charCount = document.getElementById('reviewCharCount');
+
+    if (previewAuthor) previewAuthor.textContent = author || 'Client Name';
+    if (previewRole) {
+      previewRole.textContent = role || 'Client Review';
+      previewRole.style.display = 'block';
+    }
+    if (previewText) {
+      previewText.textContent = text ? `"${text}"` : '"Your client\'s testimonial preview will appear here as you type."';
+    }
+    if (charCount) {
+      charCount.textContent = `${text.length} characters`;
+    }
+    if (previewImg && (!fileInput || fileInput.files.length === 0)) {
+      previewImg.src = imageUrl;
+    }
+  },
 
   // Load reviews from Supabase
   loadReviews: async function() {
@@ -680,84 +873,144 @@ const ReviewManager = {
 
     try {
       this.reviews = await SupabaseService.getReviews();
-      
-      if (this.reviews.length === 0) {
-        container.innerHTML = `
-          <div class="empty-state">
-            <i class="ion-star"></i>
-            <h3>No Reviews Yet</h3>
-            <p>Click "Add New Review" to get started</p>
-          </div>
-        `;
-        return;
-      }
-
-      container.innerHTML = this.reviews.map((review, index) => `
-        <div class="review-card" data-review-id="${review.id || index}">
-          <div class="author-info">
-            <img src="${review.image}" alt="${review.author}" onerror="this.src='img/testimonial-2.jpg'">
-            <div>
-              <div class="author-name">${review.author}</div>
-            </div>
-          </div>
-          <div class="review-text">${review.text}</div>
-          <div class="item-actions mt-3">
-            <button class="btn btn-sm btn-primary edit-review-btn" data-review-id="${review.id || index}">
-              <i class="ion-edit"></i> Edit
-            </button>
-            <button class="btn btn-sm btn-danger delete-review-btn" data-review-id="${review.id || index}">
-              <i class="ion-trash-a"></i> Delete
-            </button>
-          </div>
-        </div>
-      `).join('');
-      
-      // Add event listeners using event delegation
-      container.querySelectorAll('.edit-review-btn').forEach(btn => {
-        btn.addEventListener('click', (e) => {
-          e.preventDefault();
-          const reviewId = btn.getAttribute('data-review-id');
-          this.editReview(reviewId);
-        });
-      });
-      
-      container.querySelectorAll('.delete-review-btn').forEach(btn => {
-        btn.addEventListener('click', (e) => {
-          e.preventDefault();
-          const reviewId = btn.getAttribute('data-review-id');
-          this.deleteReview(reviewId);
-        });
-      });
+      AdminSystem.updateCounts(null, this.reviews.length);
+      this.renderReviews();
     } catch (error) {
       console.error('Error loading reviews:', error);
       container.innerHTML = `
         <div class="alert alert-danger">
-          <strong>Error loading reviews:</strong> ${error.message || 'Unknown error'}
+          <strong>Error loading reviews:</strong> ${AdminSystem.escapeHtml(error.message || 'Unknown error')}
         </div>
       `;
     }
   },
 
+  // Render filtered reviews
+  renderReviews: function() {
+    const container = document.getElementById('reviews-list');
+    if (!container) return;
+
+    const filtered = this.searchQuery
+      ? this.reviews.filter(r =>
+          (r.author || '').toLowerCase().includes(this.searchQuery) ||
+          (r.text || '').toLowerCase().includes(this.searchQuery)
+        )
+      : this.reviews;
+
+    if (filtered.length === 0) {
+      container.innerHTML = `
+        <div class="empty-state" style="grid-column: 1 / -1;">
+          <i class="ion-star"></i>
+          <h3>${this.searchQuery ? 'No Matching Reviews' : 'No Reviews Yet'}</h3>
+          <p>${this.searchQuery ? 'Try a different search term.' : 'Click "Add New Review" to add your first client testimonial.'}</p>
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = filtered.map((review, index) => {
+      const parsed = this.parseAuthor(review.author);
+      const reviewId = review.id !== undefined && review.id !== null ? review.id : index;
+      const dateStr = review.created_at
+        ? new Date(review.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+        : 'Saved Review';
+
+      return `
+        <div class="review-card" data-review-id="${AdminSystem.escapeHtml(reviewId)}">
+          <div>
+            <div class="review-card-top">
+              <div class="author-info">
+                <img src="${AdminSystem.escapeHtml(review.image || this.defaultAvatar)}" alt="${AdminSystem.escapeHtml(parsed.name)}" onerror="this.src='${this.defaultAvatar}'">
+                <div>
+                  <div class="author-name">${AdminSystem.escapeHtml(parsed.name)}</div>
+                  ${parsed.role ? `<span class="author-platform">${AdminSystem.escapeHtml(parsed.role)}</span>` : ''}
+                </div>
+              </div>
+              <div class="review-stars" title="5 out of 5 stars">★★★★★</div>
+            </div>
+            <div class="review-text">"${AdminSystem.escapeHtml(review.text)}"</div>
+          </div>
+          <div>
+            <div class="review-footer-meta">
+              <span><i class="ion-ios-calendar-outline mr-1"></i>${AdminSystem.escapeHtml(dateStr)}</span>
+              <span>ID #${AdminSystem.escapeHtml(reviewId)}</span>
+            </div>
+            <div class="item-actions">
+              <button class="btn btn-sm btn-primary edit-review-btn" data-review-id="${AdminSystem.escapeHtml(reviewId)}">
+                <i class="ion-edit"></i> Edit
+              </button>
+              <button class="btn btn-sm btn-danger delete-review-btn" data-review-id="${AdminSystem.escapeHtml(reviewId)}">
+                <i class="ion-trash-a"></i> Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    container.querySelectorAll('.edit-review-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        this.editReview(btn.getAttribute('data-review-id'));
+      });
+    });
+
+    container.querySelectorAll('.delete-review-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        this.deleteReview(btn.getAttribute('data-review-id'));
+      });
+    });
+  },
+
   // Show add form
   showAddForm: function() {
+    this.initEvents();
     document.getElementById('reviewId').value = '';
     document.getElementById('reviewForm').reset();
+
+    const titleEl = document.getElementById('reviewModalTitle');
+    if (titleEl) titleEl.innerHTML = '<i class="ion-star mr-2"></i>Add New Review';
+
+    const imageInput = document.getElementById('reviewImage');
+    if (imageInput) imageInput.value = this.defaultAvatar;
+
+    const fileInput = document.getElementById('reviewImageFile');
+    if (fileInput) fileInput.value = '';
+    const label = document.querySelector('#reviewModal .custom-file-label');
+    if (label) label.textContent = 'Upload client photo (optional)...';
+
+    this.syncPresetSelection(this.defaultAvatar);
+    this.updatePreview();
     $('#reviewModal').modal('show');
   },
 
   // Edit review
   editReview: function(id) {
-    const review = this.reviews.find(r => (r.id === id || r.id === parseInt(id)));
+    this.initEvents();
+    const review = this.reviews.find(r => String(r.id) === String(id));
     if (!review) {
-      alert('Review not found');
+      AdminSystem.showToast('Review not found.', 'error');
       return;
     }
-    
+
+    const titleEl = document.getElementById('reviewModalTitle');
+    if (titleEl) titleEl.innerHTML = '<i class="ion-edit mr-2"></i>Edit Review';
+
+    const parsed = this.parseAuthor(review.author);
     document.getElementById('reviewId').value = review.id;
-    document.getElementById('reviewAuthor').value = review.author;
-    document.getElementById('reviewImage').value = review.image;
-    document.getElementById('reviewText').value = review.text;
-    
+    document.getElementById('reviewAuthor').value = parsed.name;
+    document.getElementById('reviewRole').value = parsed.role;
+    document.getElementById('reviewImage').value = review.image || this.defaultAvatar;
+    document.getElementById('reviewText').value = review.text || '';
+
+    const fileInput = document.getElementById('reviewImageFile');
+    if (fileInput) fileInput.value = '';
+    const label = document.querySelector('#reviewModal .custom-file-label');
+    if (label) label.textContent = 'Upload client photo (optional)...';
+
+    this.syncPresetSelection(review.image || this.defaultAvatar);
+    this.updatePreview();
     $('#reviewModal').modal('show');
   },
 
@@ -769,64 +1022,97 @@ const ReviewManager = {
       return;
     }
 
-    const review = {
-      author: document.getElementById('reviewAuthor').value,
-      image: document.getElementById('reviewImage').value,
-      text: document.getElementById('reviewText').value
-    };
+    const authorName = document.getElementById('reviewAuthor').value.trim();
+    const authorRole = document.getElementById('reviewRole')?.value.trim() || '';
+    const textVal = document.getElementById('reviewText').value.trim();
 
-    const id = document.getElementById('reviewId').value;
-    let result;
-
-    if (id === '') {
-      // Add new
-      result = await SupabaseService.addReview(review);
-    } else {
-      // Update existing
-      result = await SupabaseService.updateReview(id, review);
+    if (!authorName || !textVal) {
+      AdminSystem.showToast('Please enter both the client name and review text.', 'error');
+      return;
     }
 
-    if (result.success) {
-      this.loadReviews();
-      $('#reviewModal').modal('hide');
-    } else {
-      alert('Error saving review: ' + (result.error || 'Unknown error'));
+    const saveBtn = document.getElementById('saveReviewBtn');
+    const originalBtnHtml = saveBtn ? saveBtn.innerHTML : '';
+    if (saveBtn) {
+      saveBtn.disabled = true;
+      saveBtn.innerHTML = '<i class="ion-loading-a mr-1"></i> Saving...';
+    }
+
+    try {
+      const fileInput = document.getElementById('reviewImageFile');
+      const imageInput = document.getElementById('reviewImage');
+      let imagePath = (imageInput?.value || '').trim() || this.defaultAvatar;
+
+      if (fileInput && fileInput.files.length > 0) {
+        if (saveBtn) saveBtn.innerHTML = '<i class="ion-loading-a mr-1"></i> Uploading photo...';
+        const uploadResult = await SupabaseService.uploadImage(fileInput.files[0], 'review-images');
+        if (!uploadResult.success) {
+          AdminSystem.showToast('Error uploading avatar: ' + (uploadResult.error || 'Unknown error'), 'error');
+          return;
+        }
+        imagePath = uploadResult.url;
+        if (imageInput) imageInput.value = imagePath;
+      }
+
+      if (saveBtn) saveBtn.innerHTML = '<i class="ion-loading-a mr-1"></i> Saving review...';
+
+      const review = {
+        author: this.formatAuthor(authorName, authorRole),
+        image: imagePath,
+        text: textVal
+      };
+
+      const id = document.getElementById('reviewId').value;
+      const isEdit = id !== '';
+      const result = isEdit
+        ? await SupabaseService.updateReview(id, review)
+        : await SupabaseService.addReview(review);
+
+      if (result.success) {
+        await this.loadReviews();
+        $('#reviewModal').modal('hide');
+        AdminSystem.showToast(isEdit ? 'Review updated successfully!' : 'New review added successfully!', 'success');
+      } else {
+        AdminSystem.showToast('Error saving review: ' + (result.error || 'Unknown error'), 'error');
+      }
+    } catch (error) {
+      console.error('Error in saveReview:', error);
+      AdminSystem.showToast('Error saving review: ' + (error.message || 'Unknown error'), 'error');
+    } finally {
+      if (saveBtn) {
+        saveBtn.disabled = false;
+        saveBtn.innerHTML = originalBtnHtml;
+      }
     }
   },
 
   // Delete review
   deleteReview: async function(id) {
-    // Non-blocking confirmation
     const confirmed = await new Promise((resolve) => {
       setTimeout(() => resolve(confirm('Are you sure you want to delete this review?')), 0);
     });
-    
+
     if (!confirmed) {
       return;
     }
 
-    // Find and update the button to show loading state
     const button = document.querySelector(`.delete-review-btn[data-review-id="${id}"]`);
     const originalText = button ? button.innerHTML : '';
-    
+
     if (button) {
       button.disabled = true;
       button.innerHTML = '<i class="ion-loading-a"></i> Deleting...';
     }
 
     try {
-      // Use setTimeout to ensure UI updates
       await new Promise(resolve => setTimeout(resolve, 0));
-      
       const result = await SupabaseService.deleteReview(id);
-      
+
       if (result.success) {
-        // Reload reviews after a short delay to allow UI to update
-        setTimeout(() => {
-          this.loadReviews();
-        }, 100);
+        await this.loadReviews();
+        AdminSystem.showToast('Review deleted successfully.', 'success');
       } else {
-        alert('Error deleting review: ' + (result.error || 'Unknown error'));
+        AdminSystem.showToast('Error deleting review: ' + (result.error || 'Unknown error'), 'error');
         if (button) {
           button.disabled = false;
           button.innerHTML = originalText;
@@ -834,7 +1120,7 @@ const ReviewManager = {
       }
     } catch (error) {
       console.error('Delete error:', error);
-      alert('Error deleting review: ' + (error.message || 'Unknown error'));
+      AdminSystem.showToast('Error deleting review: ' + (error.message || 'Unknown error'), 'error');
       if (button) {
         button.disabled = false;
         button.innerHTML = originalText;
