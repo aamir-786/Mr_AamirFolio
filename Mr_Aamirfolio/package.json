@@ -21,7 +21,7 @@
   },
   "homepage": "https://mr-aamir-folio.vercel.app",
   "engines": {
-    "node": ">=14.0.0"
+    "node": "26.x"
   },
   "devDependencies": {},
   "dependencies": {}
