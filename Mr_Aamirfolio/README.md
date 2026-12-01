@@ -10,7 +10,7 @@ A modern, responsive portfolio website showcasing my projects, skills, and profe
 
 ## 👋 About Me
 
-I am **Aamir Hussain**, a skilled Web Developer, Web Designer, and Software Engineer with expertise in Java and Web development. With 2.5+ years of experience in Java and web development, I focus on creating efficient, high-performance applications.
+I am **Aamir Hussain**, a Full Stack Developer and AI/ML Engineer based in Lahore, Pakistan with 4+ years of experience. I graduated in Computer Science from Sukkur IBA University in 2026 and build web products as a freelancer and engineer across MERN, Python, Java, PHP, and AI technologies.
 
 ### Skills & Expertise
 - **Backend Development**: Java, JavaFX, Java Swing, Maven
@@ -255,9 +255,10 @@ This project is deployed on **Vercel**:
 
 - **Email**: [aamir.fss22@gmail.com](mailto:aamir.fss22@gmail.com)
 - **Phone**: 0316-3600793
-- **Location**: Pakistan
+- **Location**: Lahore, Pakistan
+- **Portfolio**: [https://mr-aamir-folio.vercel.app](https://mr-aamir-folio.vercel.app)
 - **GitHub**: [@aamir-786](https://github.com/aamir-786)
-- **LinkedIn**: [Aamir Hussain](https://www.linkedin.com/in/aamir-hussain-b0b3bb234)
+- **LinkedIn**: [Aamir Hussain](https://www.linkedin.com/in/aamir-hussain-mangrio)
 - **Facebook**: [Amir Hussain Mangrio](https://www.facebook.com/amirhussain.mangrio.737)
 - **Instagram**: [@aamirmangrio786](https://www.instagram.com/aamirmangrio786/)
 
@@ -285,5 +286,5 @@ This project is licensed under the MIT License - see the LICENSE file for detail
 
 **Made by Aamir Hussain**
 
-*Last updated: November 2025*
+*Last updated: 2026*
 

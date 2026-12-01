@@ -7,20 +7,19 @@ const CounterService = {
   // Set to approximately 3 years ago to show 3.0 years of experience currently
   careerStartDate: new Date('2022-11-01'), // Adjusted to show 3.0 years currently
   
-  // Base values at start date (your initial values)
+  // Base values (target counters)
   baseValues: {
-    worksCompleted: 0,      // Started with 0 projects
-    yearsExperience: 0,     // Started with 0 years
-    totalClients: 0,        // Started with 0 clients
-    awardsWon: 0            // Started with 0 awards
+    worksCompleted: 45,     // 45 projects
+    yearsExperience: 4,      // 4 years
+    totalClients: 25,       // 25 clients
+    awardsWon: 6            // 6 awards
   },
   
-  // Growth rates (how much to add per year)
-  // Calibrated to show: 69 works, 3.0 years, 13 clients, 11 awards currently
+  // Growth rates
   growthRates: {
-    worksCompleted: 22.97,  // ~22.97 projects per year (69 total at 3.0 years)
-    totalClients: 4.33,     // ~4.33 clients per year (13 total at 3.0 years)
-    awardsWon: 3.67         // ~3.67 awards per year (11 total at 3.0 years)
+    worksCompleted: 0,
+    totalClients: 0,
+    awardsWon: 0
   },
   
   // Initialize and calculate current values
@@ -29,33 +28,13 @@ const CounterService = {
     this.updateCounters(currentValues);
   },
   
-  // Calculate current values based on time elapsed
+  // Calculate current values
   calculateCurrentValues: function() {
-    const now = new Date();
-    const startDate = this.careerStartDate;
-    
-    // Calculate years of experience
-    const yearsDiff = (now - startDate) / (1000 * 60 * 60 * 24 * 365.25);
-    const yearsExperience = Math.max(0, yearsDiff);
-    
-    // Calculate other values based on years
-    const worksCompleted = Math.round(
-      this.baseValues.worksCompleted + (yearsExperience * this.growthRates.worksCompleted)
-    );
-    
-    const totalClients = Math.round(
-      this.baseValues.totalClients + (yearsExperience * this.growthRates.totalClients)
-    );
-    
-    const awardsWon = Math.round(
-      this.baseValues.awardsWon + (yearsExperience * this.growthRates.awardsWon)
-    );
-    
     return {
-      worksCompleted: worksCompleted,
-      yearsExperience: yearsExperience.toFixed(1), // One decimal place for years
-      totalClients: totalClients,
-      awardsWon: awardsWon
+      worksCompleted: 45,
+      yearsExperience: 4,
+      totalClients: 25,
+      awardsWon: 6
     };
   },
   
