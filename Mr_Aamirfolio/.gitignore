@@ -49,6 +49,7 @@ build/
 # Document files (if too large)
 *.docx
 *.pdf
+!Aamir_Hussain_Resume.pdf
 *.ppt
 *.pptx
 
